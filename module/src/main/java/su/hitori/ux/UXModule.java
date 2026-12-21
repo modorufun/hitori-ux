@@ -27,15 +27,12 @@ import su.hitori.ux.storage.Storage;
 import su.hitori.ux.storage.def.DefaultStorageImpl;
 import su.hitori.ux.storage.def.StorageCommand;
 import su.hitori.ux.storage.def.StorageListener;
-import su.hitori.ux.storage.remote.RemoteStorage;
-import su.hitori.ux.storage.remote.RemoteStorageListener;
 import su.hitori.ux.stream.StreamCommand;
 import su.hitori.ux.stream.StreamListener;
 import su.hitori.ux.stream.Streams;
 import su.hitori.ux.tab.Tab;
 import su.hitori.ux.tab.TabListener;
 
-import java.net.URI;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executors;
@@ -58,7 +55,7 @@ public final class UXModule extends Module {
     1 - remote
     2 - third party
      */
-    private int storageType;
+    private boolean thirdPartyStorage;
 
     private Advertisements advertisements;
     private Chat chat;
@@ -92,49 +89,32 @@ public final class UXModule extends Module {
 
         // init storage
         var storageConfig = config.storage;
-        storageType = switch (storageConfig.implementation.toLowerCase()) {
-            case "default" -> {
-                var defaultImplementationConfig = storageConfig.defaultImplementation;
+        if(storageConfig.implementation.equalsIgnoreCase("thirdparty")) thirdPartyStorage = true;
+        else {
+            var defaultImplementationConfig = storageConfig.defaultImplementation;
 
-                String url, user = "sa", password = "";
-                switch (defaultImplementationConfig.type) {
-                    case "h2" -> url = "jdbc:h2:%s".formatted(folder().resolve("data").toAbsolutePath());
-                    case "mysql" -> {
-                        url = String.format("jdbc:mysql://%s/%s", defaultImplementationConfig.host, defaultImplementationConfig.database);
-                        user = defaultImplementationConfig.user;
-                        password = defaultImplementationConfig.password;
-                    }
-                    default -> {
-                        LOGGER.warning("Wrong database type. Only allowed is: \"mysql\" and \"h2\". Local database (h2) will be loaded.");
-                        url = "jdbc:h2:%s".formatted(folder().resolve("data").toAbsolutePath());
-                    }
+            String url, user = "sa", password = "";
+            switch (defaultImplementationConfig.type) {
+                case "h2" -> url = "jdbc:h2:%s".formatted(folder().resolve("data").toAbsolutePath());
+                case "mysql" -> {
+                    url = String.format("jdbc:mysql://%s/%s", defaultImplementationConfig.host, defaultImplementationConfig.database);
+                    user = defaultImplementationConfig.user;
+                    password = defaultImplementationConfig.password;
                 }
-
-                DefaultStorageImpl storage = new DefaultStorageImpl(url, user, password, executorService);
-                this.storage = storage;
-                context.listeners().register(new StorageListener(
-                        storage,
-                        defaultImplementationConfig.waitForResourcepackModule && Hitori.instance().moduleRepository().isModuleExists(Key.key("hitori", "resourcepack"))
-                ));
-                context.commands().register(StorageCommand.bootstrap(storage));
-                yield 0;
+                default -> {
+                    LOGGER.warning("Wrong database type. Only allowed is: \"mysql\" and \"h2\". Local database (h2) will be loaded.");
+                    url = "jdbc:h2:%s".formatted(folder().resolve("data").toAbsolutePath());
+                }
             }
-            case "remote" -> {
-                LOGGER.warning("Remote storage is currently in an unstable state. It's still in development and not production ready.");
 
-                var remoteImplementationConfig = storageConfig.remoteImplementation;
-                RemoteStorage remoteStorage = new RemoteStorage(
-                        executorService,
-                        URI.create(remoteImplementationConfig.address),
-                        remoteImplementationConfig.user,
-                        remoteImplementationConfig.password
-                );
-                this.storage = remoteStorage;
-                context.listeners().register(new RemoteStorageListener(remoteStorage));
-                yield 1;
-            }
-            default -> 2;
-        };
+            DefaultStorageImpl storage = new DefaultStorageImpl(url, user, password, executorService);
+            this.storage = storage;
+            context.listeners().register(new StorageListener(
+                    storage,
+                    defaultImplementationConfig.waitForResourcepackModule && Hitori.instance().moduleRepository().isModuleExists(Key.key("hitori", "resourcepack"))
+            ));
+            context.commands().register(StorageCommand.bootstrap(storage));
+        }
 
         advertisements = new Advertisements();
         chat = new Chat(this);
@@ -189,7 +169,7 @@ public final class UXModule extends Module {
         advertisements.start();
 
         context.enableHooksFuture().thenRun(() -> {
-            if(storageType != 2 && storage == null) {
+            if(thirdPartyStorage && storage == null) {
                 // todo: maybe add a logic to framework to disable module manually
                 LOGGER.severe("Module finished loading but Storage implementation was not installed. Module will not work normally");
                 return;
@@ -242,7 +222,7 @@ public final class UXModule extends Module {
     }
 
     public void installStorage(Storage<? extends DataContainer> storage) {
-        if(storageType != 2 || this.storage != null) return;
+        if(!thirdPartyStorage || this.storage != null) return;
         this.storage = storage;
     }
 

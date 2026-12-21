@@ -322,28 +322,10 @@ public final class UXConfiguration extends YamlSerializable {
     }
 
     public static final class Storage {
-        @Comment(value = {@CommentValue(" default, remote or thirdparty. leave thirdparty if you want other module to replace storage logic")})
+        @Comment(value = {@CommentValue(" default or thirdparty. leave thirdparty if you want other module to replace storage logic")})
         public String implementation = "default";
 
         public DefaultImplementation defaultImplementation = new DefaultImplementation();
-        public RemoteImplementation remoteImplementation = new RemoteImplementation();
-
-        public static final class RemoteImplementation {
-            public boolean verboseLogging = true;
-
-            @Comment(value = {@CommentValue(" RemoteStorage does not guarantee data scheme synchronization between servers. This means that one server on the network may have different data fields than another. If an update is received on this server for a field that does not exist, a warning will be printed.")})
-            public boolean nonExistingFieldUpdateWarning = true;
-
-            @Comment(value = {@CommentValue(" Determines how many times module will attempt to reconnect after disconnection. If all attempts are failed, module will lock the server (non of the players can join). To unlock it, restart the server or reload the module.")})
-            public int reconnectAttempts = 3;
-
-            @Comment(value = {@CommentValue(" Time in seconds between reconnection attempts.")})
-            public int reconnectAttemptDelay = 5;
-
-            public String address = "localhost:80";
-            public String user = "root";
-            public String password = "root";
-        }
 
         public static final class DefaultImplementation {
             @Comment(value = {@CommentValue(" mysql, h2")})
